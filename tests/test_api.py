@@ -62,6 +62,19 @@ class ApiTests(unittest.TestCase):
         for case in invalid:
             with self.subTest(case=case):
                 self.assertEqual(self.client.post("/predict", json=case).status_code, 422)
+        int_fields = {"age", "spending_score", "credit_card_count", "overdue_count_6m"}
+        for field, (minimum, maximum) in app.state.artifact["input_ranges"].items():
+            if field in int_fields:
+                candidates = int(minimum) - 1, int(maximum) + 1
+            else:
+                candidates = minimum - 0.01, maximum + 0.01
+            for value in candidates:
+                with self.subTest(field=field, value=value):
+                    response = self.client.post("/predict", json={**EXAMPLE, field: value})
+                    self.assertEqual(response.status_code, 422)
+                    issue = response.json()["detail"][0]
+                    self.assertEqual(issue["loc"], ["body", field])
+                    self.assertEqual(issue["type"], "out_of_observed_range")
         for number in [float("nan"), float("inf"), float("-inf")]:
             raw = json.dumps({**EXAMPLE, "debt_ratio": number})
             response = self.client.post("/predict", content=raw, headers={"Content-Type": "application/json"})

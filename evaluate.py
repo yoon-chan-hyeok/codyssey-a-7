@@ -60,7 +60,7 @@ def plot_classification(actual, model_scores, directory):
     for name, scores in model_scores.items():
         RocCurveDisplay.from_predictions(actual, scores, name=name, ax=roc_axis)
         precision, recall, _ = precision_recall_curve(actual, scores)
-        pr_axis.step(recall, precision, where="post", label=f"{name} (PR-AUC {auc(recall, precision):.3f})")
+        pr_axis.plot(recall, precision, label=f"{name} (PR-AUC {auc(recall, precision):.3f})")
     roc_axis.plot([0, 1], [0, 1], ":", color="grey")
     roc_axis.set_title("ROC curves on the held-out test split")
     pr_axis.axhline(np.mean(actual), linestyle=":", color="grey", label="Positive share")
