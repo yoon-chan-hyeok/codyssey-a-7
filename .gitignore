@@ -15,5 +15,6 @@ __pycache__/
 /AGENTS.md
 /local_notes/
 /reference_private/
+/.experiment/
 *.zip
 # model.joblib, decisions.jsonl, figures/는 제출 산출물이므로 제외하지 않음.
