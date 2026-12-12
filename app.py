@@ -1,23 +1,39 @@
-# 예측 API 서버 뼈대 코드
-# 두 경로(POST /predict, GET /drift)와 요청 형식의 틀만 담았다.
-# [직접 구현] 표시가 있는 곳은 직접 작성한다.
-#   - 시작할 때 model.joblib 읽기
-#   - 입력 검증(변수별 범위, 정해지지 않은 열의 거절)
-#   - 연체 확률 계산과 approve, hold, reject 판정
-#   - decisions.jsonl 기록
-#   - 데이터 드리프트 계산
 # 실행: uvicorn app:app --port 8000
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+from pathlib import Path
 
-app = FastAPI(title="대출 심사 예측 API")
+import pandas as pd
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from joblib import load
+from pydantic import BaseModel, ConfigDict
+
+from classification import overdue_probabilities
+from monitoring import append_decision, summarize_drift
+from policy import paired_decisions
+
+ROOT = Path(__file__).resolve().parent
+
+
+@asynccontextmanager
+async def lifespan(app):
+    app.state.artifact = load(app.state.artifact_path)
+    yield
+
+
+app = FastAPI(title="대출 심사 예측 API", lifespan=lifespan)
+app.state.artifact_path = ROOT / "model.joblib"
+app.state.log_path = ROOT / "decisions.jsonl"
 
 
 class LoanApplication(BaseModel):
-    """신청 한 건의 입력 변수 6개 (finance_data.csv 의 열 이름과 같음)"""
+    """신청 한 건의 입력 변수 6개 (finance_data.csv의 열과 동일)."""
 
-    # [직접 구현] 변수별 허용 범위와 정해지지 않은 열의 처리를 정한다.
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
     age: int
     annual_income: float
     spending_score: int
@@ -26,20 +42,47 @@ class LoanApplication(BaseModel):
     overdue_count_6m: int
 
 
-# [직접 구현] 앱이 시작할 때 model.joblib 을 한 번 읽어 둔다.
-# (FastAPI 의 lifespan 또는 모듈을 불러올 때 읽는 방식 가운데 하나를 선택)
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # Omit raw inputs so that invalid values such as NaN cannot break JSON encoding.
+    issues = [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": issues})
 
 
 @app.post("/predict")
-def predict(application: LoanApplication):
-    # [직접 구현] 연체 확률 probability 를 계산하고,
-    # 승인 임계값과 거절 임계값으로 decision(approve, hold, reject)을 정해 반환한다.
-    # 판정한 요청은 입력값, 연체 확률, 판정, 시각을 decisions.jsonl 에 한 줄로 남긴다.
-    raise HTTPException(status_code=501, detail="predict 를 직접 구현한다")
+def predict(application: LoanApplication, request: Request):
+    artifact = request.app.state.artifact
+    inputs = application.model_dump()
+    errors = []
+    for name, value in inputs.items():
+        minimum, maximum = artifact["input_ranges"][name]
+        if not minimum <= value <= maximum:
+            errors.append({
+                "loc": ["body", name], "msg": f"Must be between {minimum:g} and {maximum:g} (inclusive)",
+                "type": "out_of_observed_range",
+            })
+    if errors:
+        raise HTTPException(status_code=422, detail=errors)
+
+    frame = pd.DataFrame([inputs], columns=list(artifact["features"]))
+    probability = float(overdue_probabilities(artifact["model"], frame)[0])
+    thresholds = artifact["thresholds"]
+    decision = paired_decisions(probability, thresholds["approve"], thresholds["reject"]).item()
+    result = {"probability": probability, "decision": decision}
+    append_decision(request.app.state.log_path, {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "input": inputs,
+        **result,
+    })
+    return result
 
 
 @app.get("/drift")
-def drift():
-    # [직접 구현] decisions.jsonl 의 최근 요청 입력과 학습 데이터를 변수별로 비교해
-    # 데이터 드리프트 정도와 판정 기준을 넘은 변수를 반환한다.
-    raise HTTPException(status_code=501, detail="drift 를 직접 구현한다")
+def drift(request: Request):
+    artifact = request.app.state.artifact
+    return summarize_drift(
+        request.app.state.log_path,
+        artifact["drift_reference"],
+        artifact["drift_window"],
+        artifact["drift_limit"],
+    )
