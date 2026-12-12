@@ -1,0 +1,19 @@
+# 데이터 및 로컬 환경
+*.csv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.vscode/
+.env
+.env.*
+*.pem
+*.key
+# 비공개 작업 지침 / 참고 원본 (절대 공개 제출하지 않음)
+/AGENTS.md
+/local_notes/
+/reference_private/
+*.zip
+# model.joblib, decisions.jsonl, figures/는 제출 산출물이므로 제외하지 않음.
