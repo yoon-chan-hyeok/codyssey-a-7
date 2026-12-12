@@ -45,7 +45,7 @@ def save_artifact(path, artifact):
         temporary_path.unlink(missing_ok=True)
 
 
-def prepare_experiment(data, train, validation, test_size, work_dir, data_hash, bonuses):
+def prepare_experiment(data, train, validation, test_indices, work_dir, data_hash, bonuses):
     train_inputs = input_frame(train)
     validation_inputs = input_frame(validation)
     train_target, validation_target = train[OVERDUE], validation[OVERDUE]
@@ -70,7 +70,7 @@ def prepare_experiment(data, train, validation, test_size, work_dir, data_hash, 
             "duplicate_rows": int(data.duplicated().sum()),
             "dtypes": {name: str(dtype) for name, dtype in data.dtypes.items()},
             "overdue_rate": float(data[OVERDUE].mean()),
-            "split": [len(train), len(validation), test_size],
+            "split": [len(train), len(validation), len(test_indices)],
             "seed": SEED,
             "input_ranges": observed_ranges(data),
         },
@@ -107,6 +107,7 @@ def prepare_experiment(data, train, validation, test_size, work_dir, data_hash, 
 
     snapshot = {
         "data_sha256": data_hash, "report": report, "rule": rule,
+        "train_indices": train.index.to_list(), "test_indices": test_indices.to_list(),
         "regressors": regressors, "logistic": logistic,
         "artifact": {
             "model": forest,
@@ -128,11 +129,13 @@ def prepare_experiment(data, train, validation, test_size, work_dir, data_hash, 
     }, indent=2))
 
 
-def evaluate_frozen(train, test, work_dir, data_hash):
+def evaluate_frozen(data, work_dir, data_hash):
     snapshot = load(work_dir / "frozen.joblib")
     if snapshot["data_sha256"] != data_hash:
         raise ValueError("CSV changed after validation. Recreate the original CSV before final evaluation.")
 
+    train = data.loc[snapshot["train_indices"]]
+    test = data.loc[snapshot["test_indices"]]
     artifact = snapshot["artifact"]
     validation_report = snapshot["report"]
     train_inputs, test_inputs = input_frame(train), input_frame(test)
@@ -186,11 +189,11 @@ def main():
 
     data_hash = sha256_file(csv_path)
     data = read_dataset(csv_path)
-    train, validation, test = split_dataset(data)
     if args.stage in ("validation", "all"):
-        prepare_experiment(data, train, validation, len(test), args.work_dir, data_hash, args.bonuses)
+        train, validation, test = split_dataset(data)
+        prepare_experiment(data, train, validation, test.index, args.work_dir, data_hash, args.bonuses)
     if args.stage in ("test", "all"):
-        evaluate_frozen(train, test, args.work_dir, data_hash)
+        evaluate_frozen(data, args.work_dir, data_hash)
 
 
 if __name__ == "__main__":
