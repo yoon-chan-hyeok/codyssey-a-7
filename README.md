@@ -62,6 +62,14 @@ ML의 기본 분류 임계값은 0.5다. 이 기준에서 RF의 F1이 가장 높
 
 [표준화 특성의 Lasso 계수 변화](figures/regression_coefficients.png). Alpha 100에서는 규제가 강해져 기울기 계수가 모두 0이 되었고, Test 오차가 커졌다.
 
+표준화된 6개 입력에서 학습한 Lasso 기울기 계수다.
+
+| Alpha | age | annual_income | spending_score | debt_ratio | credit_card_count | overdue_count_6m |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.01 | -0.3462 | 58.0878 | 0.0465 | -28.5633 | 0.0162 | -35.4837 |
+| 1 | 0.0000 | 57.1064 | 0.0000 | -27.5562 | 0.0000 | -34.4911 |
+| 100 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+
 ## 비용과 심사 정책
 
 Validation 정책 탐색 전에 다음 합성 시나리오를 고정했다. 비용 단위는 **만원**, 신청당 평균 비용은 전체 신청을 분모로 한다.
@@ -142,19 +150,13 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:8000/drift' | ConvertTo-Json -Depth 5
 {"checked_requests":0,"features":[],"flagged_features":[]}
 ```
 
-실제 정상 요청 103건을 기록한 뒤, 나이를 69로 바꾼 동일한 합성 요청 100건이 최근 창을 채웠다. `/drift`의 실제 응답 중 세 변수와 경고 목록을 발췌했다.
+검수용 서버에서 정상 요청 103건을 기록했다. 아래는 최근 100건을 대상으로 반환한 6개 변수의 `GET /drift` 전체 응답 원문이다.
 
 ```json
-{
-  "checked_requests": 100,
-  "features": [
-    {"feature": "age", "train_mean": 44.76466666666666, "recent_mean": 69.0, "drift": 1.6965579122843464, "flagged": true},
-    {"feature": "spending_score", "train_mean": 49.88, "recent_mean": 90.0, "drift": 1.3939468882716473, "flagged": true},
-    {"feature": "debt_ratio", "train_mean": 0.49971166666666667, "recent_mean": 0.06, "drift": -1.526546885726183, "flagged": true}
-  ],
-  "flagged_features": ["age", "spending_score", "debt_ratio"]
-}
+{"checked_requests":100,"features":[{"feature":"age","train_mean":44.76466666666666,"recent_mean":69.0,"drift":1.6965579122843464,"flagged":true},{"feature":"annual_income","train_mean":5014.485,"recent_mean":4925.0,"drift":-0.046291903049381106,"flagged":false},{"feature":"spending_score","train_mean":49.88,"recent_mean":90.0,"drift":1.3939468882716473,"flagged":true},{"feature":"debt_ratio","train_mean":0.49971166666666667,"recent_mean":0.06,"drift":-1.526546885726183,"flagged":true},{"feature":"credit_card_count","train_mean":5.05,"recent_mean":7.0,"drift":0.7594489096100274,"flagged":false},{"feature":"overdue_count_6m","train_mean":0.5008333333333334,"recent_mean":1.0,"drift":0.7021936559513676,"flagged":false}],"flagged_features":["age","spending_score","debt_ratio"]}
 ```
+
+승인·보류·거절의 요청 본문과 누락·자료형·범위·추가 필드의 422 응답은 [실제 HTTP 실행 기록](docs/VERIFICATION.md#http-요청과-응답)에서 확인할 수 있다.
 
 ## 보너스
 
@@ -200,16 +202,19 @@ Invoke-RestMethod -Uri 'http://127.0.0.1:8000/drift' | ConvertTo-Json -Depth 5
 
 ## 실제 실행 증거
 
+[동일 설정으로 재현한 검수 원문](docs/VERIFICATION.md)에 데이터 생성, Validation 학습과 RF 최적 파라미터, 고정 Test 평가, 자동 테스트, 서버 기동, HTTP 요청·응답 전체를 기록했다.
+
 ```text
 데이터 생성 완료: finance_data.csv
 전체 샘플 수: 10000
 연체(1) 비율: 12.01% (불균형 데이터 확인)
 ```
 
-```text
-Ran 8 tests in 1.121s
+| 검증 주체 | 상태 |
+|---|---|
+| Codex | 제출용 코드에서 실제 재실행. Validation·Test 리포트 일치, 자동 테스트 8개 통과, 승인·보류·거절 및 422·드리프트 확인. |
+| 제출자 | 직접 재실행 및 결과 확인 전. 비용·상한·승인/거절 경계·배포 정책·드리프트 창·기준의 본인 선정 이유 작성 전. |
 
-OK
-```
+## 개발 커밋 확인
 
-표와 응답은 Codex가 이 작업 폴더에서 실행한 결과다. 제출자 직접 재실행과 선정 이유 작성은 제출자 확인 항목으로 남겼다.
+개발 브랜치에서 요구사항 점검표 `31184f2`가 단일 학습·평가 구현 `1520784`에 선행했고, 이후 모듈화 `08096ec`가 이어졌다. 각 커밋의 변경 내용과 순서는 `git log --graph --oneline main`에서 확인할 수 있다.
