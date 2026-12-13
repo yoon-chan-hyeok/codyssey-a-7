@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>대출 심사 실험실 · A-E-07</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/dashboard.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">본문으로 이동</a>
+  <aside class="sidebar">
+    <a class="brand" href="#overview"><span>A–E–07</span> 대출 심사 실험실</a>
+    <nav aria-label="실험실 메뉴">
+      <a href="#overview">프로젝트 개요</a>
+      <a href="#data">데이터 및 전처리</a>
+      <a href="#classification">베이스라인 및 분류</a>
+      <a href="#regression">신용점수 및 규제 회귀</a>
+      <a href="#policy">비용 기반 정책 실험실</a>
+      <a href="#predict">실시간 대출 심사</a>
+      <a href="#drift">운영 및 드리프트</a>
+      <a href="#bonuses">추가 실험</a>
+      <a href="#evidence">산출물 및 검증</a>
+    </nav>
+    <div class="shortcuts"><a href="#predict">POST /predict</a><a href="#drift">GET /drift</a></div>
+  </aside>
+  <main id="workspace">
+    <header class="topbar">
+      <span>코디세이 · 동료평가</span>
+      <div class="actions"><button id="quick-mode">3분 발표</button><button id="full-mode">상세 발표</button></div>
+    </header>
+    <section class="panel" id="presentation" hidden aria-label="발표 모드">
+      <div><strong id="presentation-step"></strong><p id="presentation-note" aria-live="polite"></p></div>
+      <div class="actions"><button id="previous-step">이전</button><button id="next-step">다음</button><a id="step-evidence" class="button" target="_blank" rel="noopener">코드·증거</a><button id="close-mode">발표 모드 닫기</button></div>
+    </section>
+    <p id="project-error" class="message error" hidden role="status"></p>
+    <section id="overview" class="page">
+      <div class="hero">
+        <div><p class="eyebrow">합성 금융 데이터 · 분류 및 회귀</p><h1>대출 심사 실험실</h1><p>신청자의 연체 위험을 추정하고, 비용과 운영 제약에 따라 승인·보류·거절이 어떻게 달라지는지 시연합니다.</p>
+        <div class="actions"><a class="button primary" href="#policy">카드론 정책 비교</a><a class="button" href="#predict">실시간 심사</a></div></div>
+      </div>
+      <div id="project-stats" class="stat-grid"></div>
+      <div class="panel"><h2>데이터에서 운영까지</h2><ol class="pipeline"><li>합성 데이터 생성</li><li>층화 분할</li><li>회귀·분류 학습</li><li>Validation 정책 탐색</li><li>고정 Test 평가</li><li>예측 API·드리프트</li></ol>
+        <div class="split-cards"><div><h3>공식 제출</h3><p>공식 RF와 100 / 20 / 5만 원 비용, 고정 경계 0.17 / 0.76을 사용합니다. Test 산출물은 열람합니다.</p></div><div><h3>카드론 확장</h3><p>같은 RF 점수에 추가 비용 가정을 적용합니다. 새 정책은 Validation에서 계산하며 시연 기록은 별도 파일에 쌓입니다.</p></div></div>
+      </div>
+      <div class="panel"><h2>필수 요구사항과 산출물</h2><div id="overview-evidence"></div></div>
+    </section>
+    <section id="data" class="page" hidden>
+      <h1>데이터 및 전처리</h1>
+      <div class="panel"><h2>입력 6개와 타깃 2개</h2><div id="fields-table"></div><p>부채비율은 연소득 대비 부채 비율이며, 소득×비율은 부채 규모의 대용값입니다. 신청할 신규 대출원금과 별개의 값입니다. 생성 데이터에 대출원금 열은 없습니다.</p></div>
+      <div class="panel"><h2>분할 · Train 중앙값</h2><div class="split-bar" aria-label="Train 6000, Validation 2000, Test 2000"><span>Train 6,000</span><span>Validation 2,000</span><span>Test 2,000</span></div><div id="medians"></div>
+      <details><summary>기술 상세 · 누수 방지</summary><p>전체 데이터에 StandardScaler를 먼저 적합하면 Validation·Test의 평균과 표준편차가 모델 선택에 들어갑니다. 여기서는 시드 42로 연체 비율을 층화한 뒤 Pipeline의 StandardScaler를 Train 또는 CV 학습 폴드에서 적합합니다. 신용점수는 합성 연체 타깃에 직접 관여하므로 분류 입력에서 제외합니다.</p><a href="/evidence/preprocessing.py" target="_blank" rel="noopener">전처리 코드</a> · <a href="/evidence/data_gen.py" target="_blank" rel="noopener">데이터 생성 코드</a></details></div>
+      <div class="figure-grid"><figure><img src="/figures/feature_distribution.png" alt="Train 정상·연체 고객의 입력 변수 분포"><figcaption>Train 변수 분포</figcaption></figure><figure><img src="/figures/correlation_matrix.png" alt="Train 입력 및 타깃 변수 상관행렬"><figcaption>Train 상관행렬</figcaption></figure></div>
+    </section>
+    <section id="classification" class="page" hidden>
+      <h1>베이스라인 및 분류</h1>
+      <div class="panel"><h2>규칙 기반 심사</h2><p>연소득 ≤ 4,000만 원, 부채비율 ≥ 0.59, 최근 연체 ≥ 1회 중 두 개 이상이면 연체로 분류합니다.</p>
+      <form id="rule-form"><div class="field-grid"><label>연소득 (만원)<input name="income" type="number" value="4000" min="0" required></label><label>부채비율 (0–1)<input name="debt" type="number" value=".59" min="0" max="1" step=".01" required></label><label>최근 연체 (회)<input name="history" type="number" value="0" min="0" required></label></div><button class="primary">규칙 판정</button></form><p id="rule-output" aria-live="polite"></p></div>
+      <div class="panel"><h2>공식 Test 성능</h2><div id="metrics-table"></div><div id="metric-buttons" class="actions"></div><p id="metric-note" aria-live="polite"></p>
+      <details><summary>기술 상세 · 로지스틱, RF, 불균형</summary><p>로지스틱 회귀는 입력의 선형 결합을 시그모이드로 변환합니다. RF는 서로 다른 표본·후보 변수로 학습한 트리의 확률을 평균합니다. 둘 다 소수 클래스의 오류 가중치를 늘리는 class_weight를 사용했습니다. SMOTE는 학습 데이터의 소수 클래스 관측을 보간해 추가하는 별도 방법입니다. RF 12개 조합은 트리 수 2 × 최대 깊이 3 × 최소 리프 크기 2에서 나오며, 5-fold CV의 AP로 트리 200, 깊이 10, 최소 리프 5를 선택했습니다. RF는 F1이 높았고 로지스틱은 ROC-AUC와 AP가 높았습니다.</p><a href="/evidence/classification.py" target="_blank" rel="noopener">분류 코드</a></details></div>
+      <div class="figure-grid"><figure><img src="/figures/confusion_matrix.png" alt="세 분류 모델의 Test 혼동행렬"><figcaption>Confusion Matrix</figcaption></figure><figure><img src="/figures/roc_curve.png" alt="세 분류 모델의 Test ROC 곡선"><figcaption>ROC 곡선</figcaption></figure><figure><img src="/figures/pr_curve.png" alt="세 분류 모델의 Test PR 곡선"><figcaption>Precision–Recall 곡선</figcaption></figure></div>
+    </section>
+    <section id="regression" class="page" hidden>
+      <h1>신용점수 예측 및 규제 회귀</h1>
+      <div class="panel"><p>분류는 연체 여부를, 회귀는 0~1,000 범위의 신용점수를 예측합니다. 선형 모델의 w는 표준화된 각 입력의 기울기이며 b는 절편입니다.</p>
+      <div class="actions" id="alpha-buttons"><button data-alpha="0.01">Alpha 0.01</button><button data-alpha="1.0">Alpha 1</button><button data-alpha="100.0">Alpha 100</button></div>
+      <div id="regression-table" aria-live="polite"></div>
+      <details><summary>기술 상세 · L1과 L2</summary><p>Lasso는 제곱오차 평균의 절반에 α∑|w|를, Ridge는 제곱오차 합에 α∑w²를 더합니다. L1은 일부 기울기를 정확히 0으로 만들 수 있습니다. Alpha 100에서 모든 기울기가 0이 되어 신용점수를 거의 같은 값으로 예측했고, 공식 Test RMSE가 커졌습니다.</p><a href="/evidence/regression.py" target="_blank" rel="noopener">회귀 코드</a></details></div>
+      <figure><img src="/figures/regression_coefficients.png" alt="공식 Lasso Alpha별 표준화 회귀계수 변화"><figcaption>공식 회귀계수 변화</figcaption></figure>
+    </section>
+    <section id="policy" class="page" hidden>
+      <div class="section-heading"><div><p class="eyebrow">추가 실험 · Validation 2,000건</p><h1>비용 기반 정책 실험실</h1></div><span class="badge">공식 모델 재사용</span></div>
+      <p>공식 100 / 20 / 5 비용과 카드론 가정을 각각 공통 단가로 적용해, 같은 고객과 점수에서 두 정책을 비교합니다.</p>
+      <form id="policy-form">
+        <div class="split-cards">
+          <div class="panel"><h2>카드론 비용 가정</h2><div class="field-grid">
+            <label>신청 대출원금 (만원)<input name="principal" type="number" value="1000" min=".01" max="1000000" step="any" required></label>
+            <label>평균 신규 원금 가정 (만원)<input name="average_principal" type="number" value="1000" min=".01" max="1000000" step="any" required></label>
+            <label>1년 단순 이자율 (%)<input name="annual_rate" type="number" value="15" min="0" max="100" step="any" required></label>
+            <label>차감 비용률 (%)<input name="funding_cost_rate" type="number" value="0" min="0" max="100" step="any" required></label>
+            <label>연체 손실률 가정 (%)<input name="loss_rate" type="number" value="50" min="0" max="100" step="any" required></label>
+            <label>수동 심사 건당 비용 (만원)<input name="review_cost" type="number" value="5" min="0" max="1000000" step="any" required></label>
+          </div><p class="muted">개별 정상 상환 수익은 신청 원금에, Validation의 공통 수익과 연체 손실액은 평균 원금 가정에 연동합니다. 차감 비용률 0%의 기본값은 단순 이자수익입니다.</p></div>
+          <div class="panel"><h2>정책 탐색 조건</h2><label class="check"><input name="custom" type="checkbox"> 직접 입력한 3개 비용으로 탐색</label>
+            <fieldset id="custom-costs" class="field-grid" disabled>
+              <legend>직접 입력 비용 (만원)</legend>
+              <label>잘못 승인<input name="false_approval" type="number" value="100" min="0" max="1000000" step="any" required></label>
+              <label>잘못 거절<input name="false_rejection" type="number" value="20" min="0" max="1000000" step="any" required></label>
+              <label>보류<input name="hold" type="number" value="5" min="0" max="1000000" step="any" required></label>
+            </fieldset>
+            <div class="field-grid"><label>최대 보류율 (%)<input name="max_hold_rate" type="number" value="20" min="0" max="100" step="any" required></label><label>설명용 위험 점수 (0–1)<input name="probability" type="number" value=".20" min="0" max="1" step="any" required></label><label>수동 승인 경계 (0–1)<input name="approve" type="number" value=".17" min="0" max="1" step="any" required></label><label>수동 거절 경계 (0–1)<input name="reject" type="number" value=".76" min="0" max="1" step="any" required></label></div>
+            <p class="muted">최대 보류율은 Validation 후보를 고르는 제약입니다. 실시간 심사 물량은 별도로 관리합니다.</p>
+          </div>
+        </div>
+        <div class="actions"><button class="primary" name="operation" value="optimize">최적 임계값 재탐색</button><button name="operation" value="manual">수동 경계 적용·비교</button><button type="button" id="cardloan-preset">카드론 기본값</button><button type="button" id="official-preset">공식 단가로 비교</button></div>
+      </form>
+      <p id="policy-status" class="message" role="status"></p>
+      <div id="policy-statistics" class="stat-grid"></div>
+      <div class="panel"><h2>신청 한 건의 기대비용과 기대손익</h2><div id="expected-costs"></div>
+        <details><summary>계산식과 가정</summary><p>위험 점수를 p, 연체 손실을 L, 정상 수익을 R, 수동 심사비를 H로 두면 승인 기대비용 p×L, 거절 기대비용 (1−p)×R, 보류 기대비용 H입니다. 카드론 승인 기대손익은 (1−p)×R−p×L이고, R과 L의 합이 양수일 때 손익분기 점수는 R/(R+L)입니다.</p><p>표의 이론 정책은 건별 기대비용이 최소인 행동을 고릅니다. Validation 최적화는 관측 라벨과 실제 발생 건수로 비용을 집계합니다. RF의 p는 보정이 확인되지 않은 점수입니다. 1년 단순 이자는 상환 일정·연체 회수 시점 등을 생략한 시나리오입니다.</p></details>
+      </div>
+      <div class="panel"><h2>Validation 위험 점수 분포</h2><div id="histogram"></div><div id="policy-band"></div></div>
+      <div class="panel"><h2>같은 Validation·같은 단가로 비교</h2><p>각 비용 열은 모든 정책 행에 동일한 단가를 적용합니다. 금액은 신청당 평균 만원입니다.</p><div id="policy-table"></div><a href="/evidence/docs/CARD_LOAN_EXPERIMENT.md" target="_blank" rel="noopener">재현 명령과 기본 시나리오 실행 결과</a></div>
+    </section>
+    <section id="predict" class="page" hidden>
+      <h1>실시간 대출 심사</h1><p>발표 서버의 <code>POST /predict</code>에 실제 요청을 보냅니다. 공식 판정과 실험실 경계의 추가 판정은 별도로 표시합니다.</p>
+      <div class="panel"><form id="prediction-form"><div class="field-grid" id="prediction-fields"></div>
+        <div class="actions"><button class="primary">예측 실행</button><button type="button" data-example="approve">승인 예시</button><button type="button" data-example="hold">보류 예시</button><button type="button" data-example="reject">거절 예시</button><label class="inline-label">422 유형 <select id="invalid-kind"><option value="missing">필수값 누락</option><option value="type">자료형 오류</option><option value="range">범위 초과</option><option value="extra">credit_score 추가</option></select></label><button type="button" id="invalid-request">HTTP 422 시연</button></div></form>
+      </div>
+      <div class="panel"><h2>API 응답</h2><p id="prediction-status" role="status"></p><div id="prediction-result"></div><div id="prediction-band"></div>
+        <details><summary>원본 요청·응답 JSON</summary><h3>요청</h3><pre id="predict-request"></pre><h3>응답</h3><pre id="predict-response"></pre></details>
+        <a href="/docs#/default/predict_predict_post" target="_blank" rel="noopener">FastAPI Swagger 열기</a></div>
+    </section>
+    <section id="drift" class="page" hidden>
+      <h1>운영 및 드리프트</h1>
+      <p>최근 성공 예측 최대 100건의 표준화 평균 이동을 확인합니다. 양수는 최근 평균 증가, 음수는 감소입니다. 절댓값이 1.0보다 크면 경고합니다.</p>
+      <div class="actions"><button id="refresh-drift" class="primary">GET /drift 새로고침</button><a class="button" href="/drift" target="_blank" rel="noopener">API JSON 원문 열기</a><button id="simulate-drift">Train 표본/인위적 변화 비교</button></div>
+      <div class="panel"><h2>실제 시연 로그 통계</h2><p id="drift-status" role="status"></p><div id="drift-table"></div><details><summary>마지막 판정 JSONL과 API 응답</summary><pre id="drift-log"></pre><pre id="drift-json"></pre></details></div>
+      <div class="panel" id="drift-simulation" hidden><h2>격리된 드리프트 시뮬레이션</h2><p>Train 100건을 뽑아 나이와 부채비율을 관측 상한으로 이동시켰습니다. 이 비교는 임시 로그에 기록합니다.</p><div id="drift-compare"></div></div>
+      <details class="panel"><summary>기술 상세 · 분포와 성능</summary><p>(최근 평균−Train 평균)÷Train 표준편차입니다. 평균 이동은 입력 분포 변화의 신호이며 오분류 증가를 직접 측정하지 않습니다. AUC와 비용의 변화를 확인하려면 이후 상환 라벨이 필요합니다.</p><a href="/evidence/monitoring.py" target="_blank" rel="noopener">모니터링 코드</a></details>
+    </section>
+    <section id="bonuses" class="page" hidden>
+      <h1>추가 실험</h1>
+      <div class="panel"><h2>Transformer 파생변수 두 개</h2><p>소득×부채비율은 기존 부채 규모의 대용값, 연체 횟수×부채비율은 두 위험 요인의 상호작용입니다. BaseEstimator는 파라미터 조회·설정, TransformerMixin은 fit_transform을 제공합니다.</p><p>Validation에서 Lasso RMSE 29.8673 → 29.8705, RF AP 0.6311 → 0.6394, RF F1 0.6458 → 0.6438이었습니다.</p><a href="/evidence/bonuses.py" target="_blank" rel="noopener">Transformer 코드</a></div>
+      <figure><img src="/figures/learning_curve.png" alt="RF의 학습 크기에 따른 Train과 CV Validation AP 그래프"><figcaption>Train 내부 5-fold 학습 곡선 · 마지막 점의 Train AP 0.8963, CV AP 0.6710</figcaption></figure>
+      <div class="panel"><h2>연령대별 공식 Test 승인과 오거절</h2><div id="age-table"></div><p>정상 고객 거절률은 해당 연령대의 정상 고객이 분모입니다. 합성 데이터의 승인 격차는 실제 고객 집단의 공정성을 보장하지 않습니다.</p><h2>코드 모듈화</h2><p>단일 파일 버전 <code>1520784</code>와 모듈화 버전 <code>08096ec</code>을 같은 시드와 분할로 실행한 Validation 예측과 보고서가 일치했습니다.</p><details><summary>기술 상세 · Bias–Variance</summary><p>복잡한 모델은 Train을 잘 적합해도 새로운 표본에서 흔들릴 수 있습니다. 마지막 점에서 Train과 CV AP가 0.2253 차이 났습니다. 분석에는 Train 내부 CV만 사용했습니다.</p></details><a href="/evidence/README.md" target="_blank" rel="noopener">보너스 재현 증거</a></div>
+    </section>
+    <section id="evidence" class="page" hidden>
+      <h1>산출물 및 검증</h1><div id="artifact-tabs" class="actions" aria-label="산출물 선택"></div><div id="artifact-details" class="panel" aria-live="polite"></div>
+      <div class="panel"><h2>실행·검증 기록</h2><div class="actions"><a class="button" href="/evidence/README.md" target="_blank" rel="noopener">README</a><a class="button" href="/evidence/docs/VERIFICATION.md" target="_blank" rel="noopener">공식 실행 증거</a><a class="button" href="/evidence/docs/CARD_LOAN_EXPERIMENT.md" target="_blank" rel="noopener">카드론 실행 증거</a></div></div>
+    </section>
+  </main>
+</body>
+</html>
