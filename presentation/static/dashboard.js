@@ -85,7 +85,7 @@ function buttonRow(id, entries, callback) {
 function page() {
   const pages = [...document.querySelectorAll("main .page")];
   const requested = location.hash.slice(1);
-  const id = pages.some(item => item.id === requested) ? requested : "overview";
+  const id = pages.some(item => item.id === requested) ? requested : "policy";
   for (const section of pages) section.hidden = section.id !== id;
   for (const link of document.querySelectorAll(".sidebar nav a")) {
     if (link.hash === "#" + id) link.setAttribute("aria-current", "page");
@@ -303,15 +303,16 @@ async function runPolicy(operation) {
     const displayed = await request("/api/calculation", activeScenario);
     if (revision !== policyRevision) return;
     if (displayed.status === 200) showCosts(displayed.data, activeScenario);
-    const order = Object.keys(policies).filter(key => data.rows[key]);
+    const order = ["selected_dual", ...Object.keys(policies).filter(key => key !== "selected_dual")]
+      .filter(key => data.rows[key]);
     table("policy-table", ["정책", "경계", "승인율", "보류율", "거절율", "오승인 (건)", "오거절 (건)",
-      "공식 단가", "카드론 단가", "탐색 단가"], order.map(key => {
+      "카드론 단가", "공식 단가", "탐색 단가"], order.map(key => {
       const row = data.rows[key];
       const t = row.thresholds;
       const limits = t.approve !== undefined ? number(t.approve) + " / " + number(t.reject)
         : t.single === undefined ? "—" : number(t.single);
       return [policies[key], limits, percent(row.approval_rate), percent(row.hold_rate), percent(row.rejection_rate),
-        row.false_approvals, row.false_rejections, number(row.official_cost, 4), number(row.cardloan_cost, 4), number(row.average_cost, 4)];
+        row.false_approvals, row.false_rejections, number(row.cardloan_cost, 4), number(row.official_cost, 4), number(row.average_cost, 4)];
     }), order.map((key, index) => ["official_dual", "selected_dual"].includes(key) ? index : -1));
     showHistogram(data.histogram);
     scoreBand("policy-band", selected.approve, selected.reject, scenario.probability);
@@ -362,11 +363,10 @@ async function predict(payload) {
     const experiment = await request("/api/calculation", {...scenario, probability: data.probability});
     if (revision !== predictionRevision) return;
     stats("prediction-result", [
-      ["RF 위험 점수", percent(data.probability)], ["공식 정책 판정", actions[data.decision]],
-      ["카드론 실험 경계 판정", actions[experiment.data.threshold_decision] || "미확인"],
+      ["발표 정책 판정", actions[experiment.data.threshold_decision] || "미확인"],
+      ["RF 위험 점수", percent(data.probability)], ["기존 과제 API 판정", actions[data.decision]],
     ]);
-    const limits = project.thresholds;
-    scoreBand("prediction-band", limits.approve, limits.reject, data.probability);
+    scoreBand("prediction-band", scenario.approve, scenario.reject, data.probability);
     get("prediction-status").textContent += " · 실험 경계 " + number(scenario.approve) + " / " + number(scenario.reject);
   } catch (error) {
     if (revision === predictionRevision) get("prediction-status").textContent = error.message;
@@ -490,15 +490,15 @@ table("overview-evidence", ["산출물", "연결 요구사항", "검증 대상"]
 
 const tour = {
   quick: [
+    ["policy", "기본 카드론 비용과 0.25 / 0.85 경계를 확인하고 기존 경계와 비용을 비교합니다.", "docs/CARD_LOAN_EXPERIMENT.md"],
     ["classification", "규칙 판정과 F1 버튼을 누르고 ROC-AUC를 비교합니다.", "classification.py"],
     ["regression", "Alpha 0.01과 100을 번갈아 선택해 계수 변화와 Test 오차를 설명합니다.", "regression.py"],
-    ["policy", "카드론 기본값을 눌러 경계와 동일 비용 열을 비교합니다.", "docs/CARD_LOAN_EXPERIMENT.md"],
     ["predict", "보류 예시와 422를 호출한 뒤 JSON을 펼칩니다.", "app.py"],
     ["drift", "GET /drift와 인위적 변화 비교를 차례로 누릅니다.", "monitoring.py"],
     ["evidence", "산출물의 재현 명령과 선행 점검표 커밋을 확인합니다.", "docs/VERIFICATION.md"],
   ],
   full: [
-    ["overview", "공식 결과 카드와 카드론 추가 정책의 분리 지점을 설명합니다.", "README.md"],
+    ["overview", "카드론 기본 정책과 비교에 사용한 과제 정책을 설명합니다.", "README.md"],
     ["data", "입력과 두 타깃, 층화 분할과 전처리 누수를 설명합니다.", "preprocessing.py"],
     ["classification", "2-of-3 규칙, class_weight, GridSearchCV와 Test 지표를 연결합니다.", "classification.py"],
     ["regression", "L1과 L2의 차이 및 Alpha 증가에 따른 과소적합을 설명합니다.", "regression.py"],
@@ -533,7 +533,7 @@ request("/api/project").then(({data, status}) => {
   if (status !== 200) throw new Error(message(data));
   project = data;
   showProject();
-  runPolicy("manual");
+  runPolicy("optimize");
   if (location.hash === "#drift") refreshDrift();
 }).catch(error => {
   get("project-error").hidden = false;

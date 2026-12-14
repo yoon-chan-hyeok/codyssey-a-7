@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>대출 심사 실험실 · A-E-07</title>
+  <title>카드론 심사 실험실 · A-E-07</title>
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/dashboard.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#workspace">본문으로 이동</a>
   <aside class="sidebar">
-    <a class="brand" href="#overview"><span>A–E–07</span> 대출 심사 실험실</a>
+    <a class="brand" href="#policy"><span>A–E–07</span> 카드론 심사 실험실</a>
     <nav aria-label="실험실 메뉴">
+      <a href="#policy">카드론 비용과 심사 정책</a>
       <a href="#overview">프로젝트 개요</a>
       <a href="#data">데이터 및 전처리</a>
       <a href="#classification">베이스라인 및 분류</a>
       <a href="#regression">신용점수 및 규제 회귀</a>
-      <a href="#policy">비용 기반 정책 실험실</a>
       <a href="#predict">실시간 대출 심사</a>
       <a href="#drift">운영 및 드리프트</a>
       <a href="#bonuses">추가 실험</a>
@@ -34,7 +34,7 @@
       <div class="actions"><button id="previous-step">이전</button><button id="next-step">다음</button><a id="step-evidence" class="button" target="_blank" rel="noopener">코드·증거</a><button id="close-mode">발표 모드 닫기</button></div>
     </section>
     <p id="project-error" class="message error" hidden role="status"></p>
-    <section id="overview" class="page">
+    <section id="overview" class="page" hidden>
       <div class="hero">
         <div><p class="eyebrow">합성 금융 데이터 · 분류 및 회귀</p><h1>대출 심사 실험실</h1><p>신청자의 연체 위험을 추정하고, 비용과 운영 제약에 따라 승인·보류·거절이 어떻게 달라지는지 시연합니다.</p>
         <div class="actions"><a class="button primary" href="#policy">카드론 정책 비교</a><a class="button" href="#predict">실시간 심사</a></div></div>
@@ -68,9 +68,9 @@
       <details><summary>기술 상세 · L1과 L2</summary><p>Lasso는 제곱오차 평균의 절반에 α∑|w|를, Ridge는 제곱오차 합에 α∑w²를 더합니다. L1은 일부 기울기를 정확히 0으로 만들 수 있습니다. Alpha 100에서 모든 기울기가 0이 되어 신용점수를 거의 같은 값으로 예측했고, 공식 Test RMSE가 커졌습니다.</p><a href="/evidence/regression.py" target="_blank" rel="noopener">회귀 코드</a></details></div>
       <figure><img src="/figures/regression_coefficients.png" alt="공식 Lasso Alpha별 표준화 회귀계수 변화"><figcaption>공식 회귀계수 변화</figcaption></figure>
     </section>
-    <section id="policy" class="page" hidden>
-      <div class="section-heading"><div><p class="eyebrow">추가 실험 · Validation 2,000건</p><h1>비용 기반 정책 실험실</h1></div><span class="badge">공식 모델 재사용</span></div>
-      <p>공식 100 / 20 / 5 비용과 카드론 가정을 각각 공통 단가로 적용해, 같은 고객과 점수에서 두 정책을 비교합니다.</p>
+    <section id="policy" class="page">
+      <div class="section-heading"><div><p class="eyebrow">Validation 2,000건</p><h1>카드론 비용과 심사 정책</h1></div></div>
+      <p>카드론 단가 500 / 150 / 5만 원과 보류 상한 20%로 기본 경계를 탐색합니다. 표에서 과제 단가와도 비교할 수 있습니다.</p>
       <form id="policy-form">
         <div class="split-cards">
           <div class="panel"><h2>카드론 비용 가정</h2><div class="field-grid">
@@ -88,7 +88,7 @@
               <label>잘못 거절<input name="false_rejection" type="number" value="20" min="0" max="1000000" step="any" required></label>
               <label>보류<input name="hold" type="number" value="5" min="0" max="1000000" step="any" required></label>
             </fieldset>
-            <div class="field-grid"><label>최대 보류율 (%)<input name="max_hold_rate" type="number" value="20" min="0" max="100" step="any" required></label><label>설명용 위험 점수 (0–1)<input name="probability" type="number" value=".20" min="0" max="1" step="any" required></label><label>수동 승인 경계 (0–1)<input name="approve" type="number" value=".17" min="0" max="1" step="any" required></label><label>수동 거절 경계 (0–1)<input name="reject" type="number" value=".76" min="0" max="1" step="any" required></label></div>
+            <div class="field-grid"><label>최대 보류율 (%)<input name="max_hold_rate" type="number" value="20" min="0" max="100" step="any" required></label><label>설명용 위험 점수 (0–1)<input name="probability" type="number" value=".20" min="0" max="1" step="any" required></label><label>수동 승인 경계 (0–1)<input name="approve" type="number" value=".25" min="0" max="1" step="any" required></label><label>수동 거절 경계 (0–1)<input name="reject" type="number" value=".85" min="0" max="1" step="any" required></label></div>
             <p class="muted">최대 보류율은 Validation 후보를 고르는 제약입니다. 실시간 심사 물량은 별도로 관리합니다.</p>
           </div>
         </div>
@@ -103,7 +103,7 @@
       <div class="panel"><h2>같은 Validation·같은 단가로 비교</h2><p>각 비용 열은 모든 정책 행에 동일한 단가를 적용합니다. 금액은 신청당 평균 만원입니다.</p><div id="policy-table"></div><a href="/evidence/docs/CARD_LOAN_EXPERIMENT.md" target="_blank" rel="noopener">재현 명령과 기본 시나리오 실행 결과</a></div>
     </section>
     <section id="predict" class="page" hidden>
-      <h1>실시간 대출 심사</h1><p>발표 서버의 <code>POST /predict</code>에 실제 요청을 보냅니다. 공식 판정과 실험실 경계의 추가 판정은 별도로 표시합니다.</p>
+      <h1>실시간 대출 심사</h1><p><code>POST /predict</code>에서 받은 위험 점수에 현재 발표 경계를 적용합니다. 기존 과제 API 판정도 함께 표시합니다.</p>
       <div class="panel"><form id="prediction-form"><div class="field-grid" id="prediction-fields"></div>
         <div class="actions"><button class="primary">예측 실행</button><button type="button" data-example="approve">승인 예시</button><button type="button" data-example="hold">보류 예시</button><button type="button" data-example="reject">거절 예시</button><label class="inline-label">422 유형 <select id="invalid-kind"><option value="missing">필수값 누락</option><option value="type">자료형 오류</option><option value="range">범위 초과</option><option value="extra">credit_score 추가</option></select></label><button type="button" id="invalid-request">HTTP 422 시연</button></div></form>
       </div>
